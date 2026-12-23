@@ -178,16 +178,17 @@ void installPopPathRemap(HookFunction hook) {
     // native_init and the camera shows a black screen (PME110, camstack 2026-11-10).
     // dlsym(RTLD_DEFAULT) finds the libc symbols in the already-loaded global scope
     // without touching the loader, so no dlopen call is needed at all.
+    // RTLD_DEFAULT is 0 on 64-bit Android: do not test it as if it were a failed dlopen().
     void *libc = RTLD_DEFAULT;
-    if (libc) {
-        hookSymbol(hook, libc, "openat", reinterpret_cast<void *>(hookedOpenat), reinterpret_cast<void **>(&originalOpenat));
-        // Bionic access() delegates to faccessat(). Hooking both also relocates
-        // access()'s PLT tail branch, which is not a valid indirect BTI landing.
-        hookSymbol(hook, libc, "faccessat", reinterpret_cast<void *>(hookedFaccessat), reinterpret_cast<void **>(&originalFaccessat));
-        hookSymbol(hook, libc, "fstatat", reinterpret_cast<void *>(hookedFstatat), reinterpret_cast<void **>(&originalFstatat));
-        hookSymbol(hook, libc, "fopen", reinterpret_cast<void *>(hookedFopen), reinterpret_cast<void **>(&originalFopen));
-        hookSymbol(hook, libc, "__open_2", reinterpret_cast<void *>(hookedOpen2), reinterpret_cast<void **>(&originalOpen2));
-        hookSymbol(hook, libc, "open", reinterpret_cast<void *>(hookedOpen), reinterpret_cast<void **>(&originalOpen));
-    }
-    __android_log_print(ANDROID_LOG_INFO, "PopPort", "native path remap ready");
+    hookSymbol(hook, libc, "openat", reinterpret_cast<void *>(hookedOpenat), reinterpret_cast<void **>(&originalOpenat));
+    // Bionic access() delegates to faccessat(). Hooking both also relocates
+    // access()'s PLT tail branch, which is not a valid indirect BTI landing.
+    hookSymbol(hook, libc, "faccessat", reinterpret_cast<void *>(hookedFaccessat), reinterpret_cast<void **>(&originalFaccessat));
+    hookSymbol(hook, libc, "fstatat", reinterpret_cast<void *>(hookedFstatat), reinterpret_cast<void **>(&originalFstatat));
+    hookSymbol(hook, libc, "fopen", reinterpret_cast<void *>(hookedFopen), reinterpret_cast<void **>(&originalFopen));
+    hookSymbol(hook, libc, "__open_2", reinterpret_cast<void *>(hookedOpen2), reinterpret_cast<void **>(&originalOpen2));
+    hookSymbol(hook, libc, "open", reinterpret_cast<void *>(hookedOpen), reinterpret_cast<void **>(&originalOpen));
+    bool ready = originalOpenat && originalFaccessat && originalFstatat && originalFopen && originalOpen2 && originalOpen;
+    __android_log_print(ready ? ANDROID_LOG_INFO : ANDROID_LOG_ERROR, "PopPort", "native path remap %s",
+                        ready ? "ready" : "incomplete");
 }
