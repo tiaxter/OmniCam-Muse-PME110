@@ -114,7 +114,7 @@ $env:OMNICAM_PYTHON = 'python'
 
 - **签名**：根目录放有 `port.keystore`（已忽略），或设置了 `OMNICAM_KEYSTORE` 时，读取 `OMNICAM_STORE_PASSWORD`、`OMNICAM_KEY_ALIAS`、`OMNICAM_KEY_PASSWORD` 签名，并打包出 `OmniCam-Muse-<版本>-KSU.zip`；否则只产出未签名 APK。
 - **PME110**：`module/payload` 与 `module/system` 是上游骁龙版（PMA110）的文件。PME110 的 zip 用 `tools/build_pme110_module.py` 打包，这两个目录取自手机上已装的模块（用法见脚本）。
-- **GR LUT**：`tools/make_gr_luts.py` 生成自制的 Posi、Nega、BW、Hi BW。仓库不含原版文件；`tools/extract_gr_luts.py` 可从你自己下载的固件中提取，请勿公开原版文件或包含它们的 zip。
+- **GR LUT**：`tools/make_gr_luts.py` 用公式和少量参数生成近似的 Posi、Nega、BW、Hi BW（Posi 和 Nega 的参数以原版为参照拟合）。仓库不含原版文件；`tools/extract_gr_luts.py` 可从你自己下载的固件中提取，请勿公开原版文件或包含它们的 zip。
 - 证书与密码不入库。不同证书签名的 APK 不能直接覆盖安装。
 
 ## 适配其他机型

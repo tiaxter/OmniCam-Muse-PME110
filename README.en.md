@@ -114,7 +114,7 @@ $env:OMNICAM_PYTHON = 'python'
 
 - **Signing**: if `port.keystore` (ignored by git) is in the root directory, or `OMNICAM_KEYSTORE` is set, the build reads `OMNICAM_STORE_PASSWORD`, `OMNICAM_KEY_ALIAS` and `OMNICAM_KEY_PASSWORD` to sign, and packages `OmniCam-Muse-<version>-KSU.zip`; otherwise it only produces an unsigned APK.
 - **PME110**: `module/payload` and `module/system` hold the upstream Snapdragon (PMA110) files. Build the PME110 zip with `tools/build_pme110_module.py`, which takes those two folders from the module installed on the phone (usage in the script).
-- **GR LUTs**: `tools/make_gr_luts.py` generates our own Posi, Nega, BW and Hi BW LUTs. The originals are not included; `tools/extract_gr_luts.py` extracts them from a firmware you downloaded. Do not publish them or a zip that contains them.
+- **GR LUTs**: `tools/make_gr_luts.py` computes look-alike Posi, Nega, BW and Hi BW LUTs from a formula with a few parameters (Posi and Nega fitted with the originals as the reference). The originals are not included; `tools/extract_gr_luts.py` extracts them from a firmware you downloaded. Do not publish them or a zip that contains them.
 - Certificates and passwords are not committed. APKs signed with a different certificate cannot be installed over each other.
 
 ## Adapting to other models
