@@ -42,6 +42,13 @@ final class PopFeatureInject {
     private static final String SDK = "com.oplus.ocs.camera.";
     private static final String RETRO_FEATURE = "com.oplus.camera.feature.retro_camera";
 
+    /**
+     * Sends ULTRA_HDR_ENABLE for the modes in the capture HDR list. Camera 7.006.304 does not give
+     * retroCamera this feature, and the SDR capture then hands HybridRaw's 10-bit P010 straight to
+     * the encoder (green, banded photo).
+     */
+    private static final String HDR_FEATURE = "com.oplus.camera.feature.hdr_all_route";
+
     private PopFeatureInject() {}
 
     static void install(ClassLoader classLoader) {
@@ -58,9 +65,9 @@ final class PopFeatureInject {
                     if (!(result instanceof Set)) return;
                     @SuppressWarnings("unchecked")
                     Set<Object> keys = (Set<Object>) result;
-                    if (keys.contains(RETRO_FEATURE)) return;
-                    keys.add(RETRO_FEATURE);
-                    Log.i(TAG, "retro feature injected into feature list (mode=retroCamera)");
+                    boolean retro = keys.add(RETRO_FEATURE);
+                    boolean hdr = keys.add(HDR_FEATURE);
+                    if (retro || hdr) Log.i(TAG, "POP features injected retro=" + retro + " hdr=" + hdr);
                 }
             });
         Log.i(TAG, "retro feature inject installed");

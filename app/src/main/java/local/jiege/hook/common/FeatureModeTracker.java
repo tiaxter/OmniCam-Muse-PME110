@@ -14,7 +14,7 @@ import java.lang.reflect.Method;
  * the unscoped injection caused the filter presenter to go missing in some mode, and
  * CameraMenuContainerBottom.h0() NPE'd on every back press (9 crashes in one session).
  *
- * This tracker hooks FeatureManager.generateFeatures (Lgb/e1;.f), whose second
+ * This tracker hooks FeatureManager.generateFeatures (Lib/e1;.f, formerly gb/e1), whose second
  * argument is the mode name string, and records it in a volatile field. Inject hooks
  * read it before adding their key.
  *
@@ -42,18 +42,22 @@ public final class FeatureModeTracker {
     }
 
     public static void install(ClassLoader classLoader) {
-        Class<?> featureManager = XposedHelpers.findClass("gb.e1", classLoader);
         Method target = null;
-        for (Method m : featureManager.getDeclaredMethods()) {
-            if (!"f".equals(m.getName())) continue;
-            Class<?>[] params = m.getParameterTypes();
-            if (params.length != 7) continue;
-            if (params[1] != String.class) continue;
-            target = m;
-            break;
+        // ib.e1 is FeatureManager on camera 7.006.304, gb.e1 on 7.006.121.
+        for (String name : new String[] {"ib.e1", "gb.e1"}) {
+            Class<?> featureManager = XposedHelpers.findClassIfExists(name, classLoader);
+            if (featureManager == null) continue;
+            for (Method m : featureManager.getDeclaredMethods()) {
+                Class<?>[] params = m.getParameterTypes();
+                if ("f".equals(m.getName()) && params.length == 7 && params[1] == String.class) {
+                    target = m;
+                    break;
+                }
+            }
+            if (target != null) break;
         }
         if (target == null) {
-            throw new IllegalStateException("FeatureManager.generateFeatures (gb.e1.f) not found");
+            throw new IllegalStateException("FeatureManager.generateFeatures not found");
         }
         XposedBridge.hookMethod(target, new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
