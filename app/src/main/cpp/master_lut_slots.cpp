@@ -36,6 +36,7 @@
 #include <jni.h>
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -286,77 +287,106 @@ bool grFrame() {
     return !hasQtiBasicToneLib() && grActiveMtk.load();
 }
 
-// ---- GR pre-fused SC∘CWCM table (MTK) ----
+// ---- GR adjustments (MTK) ----
 //
-// GR's LMT is the stock LMT, so only the SC∘CWCM table needs swapping. The stock merge
-// (resize) takes an already-fused SC∘CWCM table, so we pre-fuse the GR SC and CWCM tables
-// (neutral/default GR params: Cont=0/Sat=0/CoWa=0/CyMa=0) into one table and cache it per
-// size. Fusion is F(x) = CWCM(SC(x)) with tetrahedral lookup, the same interpolation as
-// BasicTone::MergeLutTet (Cube::lookup).
-//
-// Table index assumption (to verify on device): the 9 SC/CWCM tables form a 3x3 grid and
-// Lut4 is the neutral (0,0) node. This is confirmed for SC by contrastStage (SC16Lut3/4/5
-// = Cont -100/0/+100 at Sat 0); CWCM is assumed to follow the same layout (CWCM16Lut4 =
-// CoWa 0 / CyMa 0). If GR photos come out with the wrong colour balance, this index is
-// the first thing to re-check.
-std::mutex grTableMutex;
-std::shared_ptr<const Cube> grScCwcm16;
-std::shared_ptr<const Cube> grScCwcm32;
+// GR's LMT is the stock LMT; its look is in its own SC and CWCM tables and the slider values. GR reuses
+// the master axes for sliders of its own (camera 7.006.304, BaseMode): SC is highlight contrast ×
+// contrast and CWCM is tone × shadow contrast, each table index 3 * first + second for -100 / 0 / 100.
+// Lut4 of both is the identity. Saturation and hue have no table: the camera sends them to the ISP
+// through vendor tags MTK does not have, so they are applied to the colours here.
+enum GrParam { kGrShadow, kGrTone, kGrHighlight, kGrContrast, kGrSaturation, kGrHue, kGrParamCount };
+using GrParams = std::array<int, kGrParamCount>;
 
-std::shared_ptr<const Cube> grScCwcmTable(int n) {
-    std::shared_ptr<const Cube> *slot = (n == 32) ? &grScCwcm32 : &grScCwcm16;
-    {
-        std::lock_guard<std::mutex> lock(grTableMutex);
-        if (*slot) return *slot;
+constexpr int kGrTableSize = 32;
+
+std::mutex grMutex;
+GrParams grParams{};
+
+GrParams grValues() {
+    std::lock_guard<std::mutex> lock(grMutex);
+    return grParams;
+}
+
+bool grHasTone(const GrParams &params) {
+    return params[kGrShadow] || params[kGrTone] || params[kGrHighlight] || params[kGrContrast];
+}
+
+// Saturation ±100 scales chroma by 1 ± 0.6 and hue ±100 turns it by ±15°, around the encoded P3 luma.
+// The ranges are chosen by eye; the ISP's own are not documented.
+void grColour(const GrParams &params, float rgb[3]) {
+    if (params[kGrSaturation] == 0 && params[kGrHue] == 0) return;
+    constexpr float kR = 0.2290f, kG = 0.6917f, kB = 0.0793f;
+    float scale = 1.0f + 0.6f * std::clamp(params[kGrSaturation], -100, 100) / 100.0f;
+    float angle = std::clamp(params[kGrHue], -100, 100) / 100.0f * 0.2618f;
+    float y = kR * rgb[0] + kG * rgb[1] + kB * rgb[2];
+    float cb = scale * (rgb[2] - y) / (2 * (1 - kB)), cr = scale * (rgb[0] - y) / (2 * (1 - kR));
+    float turnedCb = cb * std::cos(angle) - cr * std::sin(angle);
+    float turnedCr = cb * std::sin(angle) + cr * std::cos(angle);
+    float r = y + 2 * (1 - kR) * turnedCr, b = y + 2 * (1 - kB) * turnedCb;
+    float g = (y - kR * r - kB * b) / kG;
+    rgb[0] = std::clamp(r, 0.0f, 1.0f);
+    rgb[1] = std::clamp(g, 0.0f, 1.0f);
+    rgb[2] = std::clamp(b, 0.0f, 1.0f);
+}
+
+// One 3x3 table set blended at (first, second), bilinear between nodes as BasicTone::fuseUtilLut.
+bool grBlend(const char *name, int n, int first, int second, Cube &out) {
+    float a = std::clamp(first, -100, 100) / 100.0f + 1.0f, b = std::clamp(second, -100, 100) / 100.0f + 1.0f;
+    int a0 = std::min(static_cast<int>(a), 1), b0 = std::min(static_cast<int>(b), 1);
+    out.n = n;
+    out.v.assign(3 * static_cast<size_t>(n) * n * n, 0.0f);
+    for (int i = 0; i < 4; ++i) {
+        int ai = i >> 1, bi = i & 1;
+        float weight = (ai ? a - a0 : 1 - (a - a0)) * (bi ? b - b0 : 1 - (b - b0));
+        if (weight == 0.0f) continue;
+        std::string path = std::string(kRicohLmt) + "/" + name + std::to_string(n) + "Lut"
+                           + std::to_string(3 * (a0 + ai) + b0 + bi);
+        Cube node;
+        if (!readCube(path, n, node)) {
+            __android_log_print(ANDROID_LOG_ERROR, kTag, "GR table unreadable: %s", path.c_str());
+            return false;
+        }
+        for (size_t k = 0; k < out.v.size(); ++k) out.v[k] += weight * node.v[k];
     }
-    // Load the neutral GR SC and CWCM tables (16 or 32 to match the requested size).
-    std::string suffix = (n == 32) ? "32" : "16";
+    return true;
+}
+
+// Colour(CWCM(SC(x))) for the current GR values, or null when a table is missing. n is 16 or 32.
+std::shared_ptr<const Cube> grFused(int n) {
+    static std::mutex cacheMutex;
+    static std::shared_ptr<const Cube> cached;
+    static GrParams cachedParams;
+    GrParams params = grValues();
+    std::lock_guard<std::mutex> lock(cacheMutex);
+    if (cached && cached->n == n && cachedParams == params) return cached;
     Cube sc, cwcm;
-    std::string root = kRicohLmt;
-    if (!readCube(root + "/SC" + suffix + "Lut4", n, sc) || !readCube(root + "/CWCM" + suffix + "Lut4", n, cwcm)) {
-        __android_log_print(ANDROID_LOG_ERROR, kTag, "GR SC/CWCM tables missing under %s (n=%d)", root.c_str(), n);
-        return nullptr;
-    }
-    // Fuse: for each grid point of the output cube, F(x) = CWCM(SC(x)).
+    if (!grBlend("SC", n, params[kGrHighlight], params[kGrContrast], sc)
+        || !grBlend("CWCM", n, params[kGrTone], params[kGrShadow], cwcm)) return nullptr;
     auto fused = std::make_shared<Cube>();
     fused->n = n;
     int plane = n * n * n;
-    fused->v.assign(3 * static_cast<size_t>(plane), 0.0f);
-    for (int b = 0; b < n; ++b) {
-        for (int g = 0; g < n; ++g) {
-            for (int r = 0; r < n; ++r) {
-                float in[3] = {static_cast<float>(r) / (n - 1), static_cast<float>(g) / (n - 1),
-                               static_cast<float>(b) / (n - 1)};
-                float mid[3], out[3];
-                sc.lookup(in, mid);
-                cwcm.lookup(mid, out);
-                int idx = b * n * n + g * n + r;
-                fused->v[idx] = out[0];
-                fused->v[idx + plane] = out[1];
-                fused->v[idx + 2 * plane] = out[2];
-            }
-        }
+    fused->v.resize(3 * static_cast<size_t>(plane));
+    for (int i = 0; i < plane; ++i) {
+        float in[3] = {static_cast<float>(i % n) / (n - 1), static_cast<float>(i / n % n) / (n - 1),
+                       static_cast<float>(i / n / n) / (n - 1)};
+        float mid[3], out[3];
+        sc.lookup(in, mid);
+        cwcm.lookup(mid, out);
+        grColour(params, out);
+        for (int c = 0; c < 3; ++c) fused->v[i + c * plane] = out[c];
     }
-    __android_log_print(ANDROID_LOG_INFO, kTag, "GR SC∘CWCM pre-fused (n=%d)", n);
-    {
-        std::lock_guard<std::mutex> lock(grTableMutex);
-        if (!*slot) *slot = fused;
-        return *slot;
-    }
+    cached = fused;
+    cachedParams = params;
+    return cached;
 }
 
 uintptr_t resize(void *object, float *src, float *lut, float *dst, int nSrc, int nLut) {
-    // MTK GR (PME110): swap the SC∘CWCM table for the pre-fused GR table. GR's LMT is the
-    // stock LMT, so src is left alone; only lut is replaced. This runs before the master
-    // branch and is mutually exclusive with it (a frame is either GR or master, never both).
-    // The ODT branch is left untouched: GR does not replace the ODT table.
+    // MTK GR: the stock merge, taken when any GR slider is set, with the GR tables in place of the master
+    // ones. The ODT merge is left alone.
     if (grFrame() && src == field(object, kLmtTable) && lut == field(object, kScCwcmTable)) {
-        auto gr = grScCwcmTable(nLut);
-        if (gr) {
-            __android_log_print(ANDROID_LOG_INFO, kTag, "GR resize src==LMT lut==SC∘CWCM (nSrc=%d nLut=%d)", nSrc, nLut);
+        if (auto gr = grFused(nLut)) {
             return originalResize(object, src, const_cast<float *>(gr->v.data()), dst, nSrc, nLut);
         }
-        __android_log_print(ANDROID_LOG_ERROR, kTag, "GR resize: fused table unavailable, falling through to stock");
     }
     auto active = slots();
     if (!masterFrame() || (active->pre.empty() && active->post.empty()) || src != field(object, kLmtTable)) {
@@ -378,31 +408,25 @@ uintptr_t resize(void *object, float *src, float *lut, float *dst, int nSrc, int
 }
 
 uintptr_t load3D(void *object, float *src, void *dst, int n) {
-    // MTK GR (PME110): load3D is taken when every stock adjustment is zero and ODT is off,
-    // so the merge in resize() is bypassed and the LMT is loaded directly. Bake the GR
-    // SC∘CWCM into the LMT here (LMT' = GR-SC∘CWCM(LMT)) so the GR look still applies.
-    // NOTE (to verify on device): this assumes the load3D path is the all-zero/ODT-off path
-    // for GR frames too. If GR photos come out without the GR look while resize() logs show
-    // the GR branch firing, revisit whether load3D or resize() is the path actually taken.
-    if (grFrame() && src == field(object, kLmtTable)) {
-        auto gr = grScCwcmTable(n);
-        if (gr) {
+    // MTK GR. A shot renders twice: once with the merged table (resize), once with the LMT and the
+    // SC∘CWCM table as two textures, so each gets only its own part.
+    if (grFrame() && src == field(object, kScCwcmTable)) {
+        if (auto gr = grFused(n)) return originalLoad3D(object, const_cast<float *>(gr->v.data()), dst, n);
+    }
+    // With the four tone sliders at zero there is no SC∘CWCM table at all; saturation and hue, which the
+    // stock does not know about, then go into the LMT. The LMT is 64³ and the GR tables are not, so
+    // their size is their own.
+    if (grFrame() && src == field(object, kLmtTable) && !grHasTone(grValues()) && grValues() != GrParams{}) {
+        if (auto gr = grFused(kGrTableSize)) {
             int count = n * n * n;
             std::vector<float> input(3 * static_cast<size_t>(count));
-            std::memcpy(input.data(), src, 3 * static_cast<size_t>(count) * sizeof(float));
-            // Apply the fused GR SC∘CWCM to each LMT entry via tetrahedral lookup.
             for (int i = 0; i < count; ++i) {
-                float rgb[3] = {input[i], input[i + count], input[i + 2 * count]};
-                float out[3];
+                float rgb[3] = {src[i], src[i + count], src[i + 2 * count]}, out[3];
                 gr->lookup(rgb, out);
-                input[i] = out[0];
-                input[i + count] = out[1];
-                input[i + 2 * count] = out[2];
+                for (int c = 0; c < 3; ++c) input[i + c * count] = out[c];
             }
-            __android_log_print(ANDROID_LOG_INFO, kTag, "GR load3D LMT baked with GR SC∘CWCM (n=%d)", n);
             return originalLoad3D(object, input.data(), dst, n);
         }
-        __android_log_print(ANDROID_LOG_ERROR, kTag, "GR load3D: fused table unavailable, falling through to stock");
     }
     auto active = slots();
     if (!masterFrame() || (active->pre.empty() && active->post.empty()) || src != field(object, kLmtTable)) {
@@ -530,11 +554,29 @@ Java_local_jiege_hook_masterlut_MasterLutSlots_nativeSetGrActive(JNIEnv *, jclas
     grActiveMtk.store(active);
 }
 
+extern "C" JNIEXPORT void JNICALL
+Java_local_jiege_hook_masterlut_MasterLutSlots_nativeSetGrParams(JNIEnv *env, jclass, jintArray values) {
+    GrParams params{};
+    env->GetIntArrayRegion(values, 0, std::min<jsize>(env->GetArrayLength(values), kGrParamCount), params.data());
+    std::lock_guard<std::mutex> lock(grMutex);
+    grParams = params;
+}
+
 // The returned preview table (interleaved RGB, size³ entries). When the stock skipped the merge (every
 // stock adjustment at zero) it is the LMT itself, and the slots apply as Post(Pre()).
 extern "C" JNIEXPORT void JNICALL
 Java_local_jiege_hook_masterlut_MasterLutSlots_nativePreviewEnd(JNIEnv *env, jclass, jfloatArray table, jint size) {
     bool master = previewMaster.exchange(false);
+    // GR: the stock merge has applied the GR tables (GrEffectTransport points it at them); add the colour.
+    GrParams gr = grValues();
+    jsize entries = size * size * size;
+    if (grFrame() && table && (gr[kGrSaturation] != 0 || gr[kGrHue] != 0) && env->GetArrayLength(table) >= 3 * entries) {
+        if (jfloat *rgb = env->GetFloatArrayElements(table, nullptr)) {
+            for (jsize i = 0; i < entries; ++i) grColour(gr, rgb + 3 * i);
+            env->ReleaseFloatArrayElements(table, rgb, 0);
+        }
+        return;
+    }
     auto active = slots();
     if (!master || previewApplied.load() || !table || (active->pre.empty() && active->post.empty())) return;
     jsize count = size * size * size;

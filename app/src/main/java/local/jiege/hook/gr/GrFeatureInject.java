@@ -36,13 +36,16 @@ final class GrFeatureInject {
      * - hdr_all_route: without it the photo is saved dark and flat, with no HDR gain map;
      * - capture_params: the GR style and Auto/Pro panels. Without it the camera also reports
      *   "not ready to capture" and the shutter does nothing;
-     * - zoom: the focal length bar.
+     * - zoom: the focal length bar;
+     * - filter: the styles (Posi, Nega, BW, Hi BW) are filters of the camera's own GR filter group. Without
+     *   the filter presenter, selecting a style changes the panel and nothing else.
      */
     private static final String[] FEATURES = {
         GR_FEATURE,
         "com.oplus.camera.feature.hdr_all_route",
         "com.oplus.camera.feature.capture_params",
         "com.oplus.camera.feature.zoom",
+        "com.oplus.camera.feature.filter",
     };
 
     private GrFeatureInject() {}

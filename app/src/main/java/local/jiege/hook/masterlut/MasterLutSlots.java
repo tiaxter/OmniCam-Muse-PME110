@@ -1,8 +1,12 @@
 package local.jiege.hook.masterlut;
 
+import android.hardware.camera2.CaptureRequest;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.util.Arrays;
 import local.jiege.hook.common.Log;
 import local.jiege.hook.common.Symbols;
 import local.jiege.hook.filters.FilterScope;
@@ -39,11 +43,24 @@ public final class MasterLutSlots {
     // GR SC∘CWCM table is swapped in resize()/load3D(). Mirrors nativeSetMasterActive; the
     // JNI name must match the C++ JNIEXPORT exactly. On QTI this flag is never set.
     private static native void nativeSetGrActive(boolean gr);
+    /** GR adjustments, native GrParam order, each -100..100. */
+    private static native void nativeSetGrParams(int[] params);
     private static native void nativePreviewEnd(float[] table, int size);
+
+    /**
+     * GR adjustments: shadow contrast, tone, highlight contrast, contrast (the first four arguments of
+     * CombineLutHelper.process, which GR feeds from its own sliders), saturation, hue.
+     */
+    private static final int[] grParams = new int[6];
+    private static final int GR_SATURATION = 4, GR_HUE = 5;
+    // MTK has neither vendor tag in the com.oplus section, so the camera's request changes nothing.
+    private static final String SATURATION_KEY = "com.oplus.controlSaturationLevel";
+    private static final String HUE_KEY = "com.oplus.controlHueLevel";
 
     public static void installCamera(ClassLoader classLoader) {
         final Symbols symbols = Symbols.get();
         Log.guard(TAG, "parameters", () -> nativeSetParams(snapshot()));
+        Log.guard(TAG, "GR colour", () -> hookGrColour(classLoader));
         Log.guard(TAG, "preview mode", () -> XposedBridge.hookMethod(symbols.method("Lut3d.load"), new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam param) {
                 lut3d = param.thisObject;
@@ -59,6 +76,12 @@ public final class MasterLutSlots {
             new XC_MethodHook() {
                 @Override protected void beforeHookedMethod(MethodHookParam param) {
                     boolean master = FilterScope.isMasterMode(previewMode);
+                    if ("gr".equals(previewMode) && param.args.length > 5) {
+                        synchronized (grParams) {
+                            for (int i = 0; i < 4; i++) grParams[i] = (Integer) param.args[i];
+                            nativeSetGrParams(grParams);
+                        }
+                    }
                     nativePreviewBegin(master);
                     Log.guard(TAG, "master active", () -> nativeSetMasterActive(master));
                 }
@@ -72,6 +95,44 @@ public final class MasterLutSlots {
             }));
     }
 
+    /** GR saturation and hue, taken from the capture request keys the camera sets for them. */
+    private static void hookGrColour(ClassLoader classLoader) throws Throwable {
+        Class<?> session = XposedHelpers.findField(
+            XposedHelpers.findClass("com.oplus.camera.module.BaseMode", classLoader), "W0").getType();
+        XC_MethodHook hook = new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam param) {
+                String name = ((CaptureRequest.Key<?>) param.args[0]).getName();
+                int index = SATURATION_KEY.equals(name) ? GR_SATURATION : HUE_KEY.equals(name) ? GR_HUE : -1;
+                if (index < 0 || !(param.args[1] instanceof Integer)) return;
+                int value = (Integer) param.args[1];
+                synchronized (grParams) {
+                    if (grParams[index] == value) return;
+                    grParams[index] = value;
+                    nativeSetGrParams(grParams);
+                }
+                if ("gr".equals(previewMode)) recombine();
+            }
+        };
+        int hooked = 0;
+        for (Method method : session.getDeclaredMethods()) {
+            if (Modifier.isAbstract(method.getModifiers())
+                || !Arrays.equals(method.getParameterTypes(), new Class<?>[] {CaptureRequest.Key.class, Object.class, boolean.class})) continue;
+            XposedBridge.hookMethod(method, hook);
+            hooked++;
+        }
+        Log.i(TAG, "GR colour hooks=" + hooked);
+    }
+
+    private static void recombine() {
+        final Object target = lut3d;
+        if (target == null) return;
+        try {
+            Symbols.get().call("Lut3d.update", target);
+        } catch (Throwable error) {
+            Log.e(TAG, "preview recombination failed", error);
+        }
+    }
+
     /** Sets one parameter (-100..100) for capture and preview, and recombines the preview table. */
     public static void set(Param param, int value) {
         int clamped = Math.max(-100, Math.min(100, value));
@@ -80,15 +141,9 @@ public final class MasterLutSlots {
             values[param.ordinal()] = clamped;
         }
         nativeSetParams(snapshot());
-        final Object target = lut3d;
         // As the stock adjustments: their value callbacks recombine on the calling thread, so a drag
         // updates the preview live.
-        if (target == null || !FilterScope.isMasterMode(previewMode)) return;
-        try {
-            Symbols.get().call("Lut3d.update", target);
-        } catch (Throwable error) {
-            Log.e(TAG, "preview recombination failed", error);
-        }
+        if (FilterScope.isMasterMode(previewMode)) recombine();
     }
 
     public static int get(Param param) {
