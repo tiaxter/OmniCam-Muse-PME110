@@ -4,7 +4,6 @@ import android.os.Bundle;
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.XposedHelpers;
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
 import local.jiege.hook.common.Log;
@@ -51,8 +50,8 @@ final class GrEffectTransport {
             @Override protected void beforeHookedMethod(MethodHookParam param) throws Throwable {
                 boolean gr = "gr".equals(param.args[2]);
                 // Entering or leaving GR invalidates the cached LUT (index = -1).
-                if (gr != "gr".equals(lutField(symbols, "Lut3d.mode", "Q", param.thisObject).get(param.thisObject))) {
-                    lutField(symbols, "Lut3d.index", "N", param.thisObject).set(param.thisObject, -1);
+                if (gr != "gr".equals(symbols.get("Lut3d.mode", param.thisObject))) {
+                    symbols.set("Lut3d.index", param.thisObject, -1);
                 }
                 loadingGrLut.set(gr);
             }
@@ -67,15 +66,6 @@ final class GrEffectTransport {
                     if (Boolean.TRUE.equals(loadingGrLut.get())) param.args[0] = GR_LMT_DIR;
                 }
             });
-    }
-
-    /** A Lut3dDataManager field: the symbol names it on camera 7.006.121, fallback on 7.006.304. */
-    private static Field lutField(Symbols symbols, String id, String fallback, Object manager) {
-        try {
-            return symbols.field(id);
-        } catch (RuntimeException renamed) {
-            return XposedHelpers.findField(manager.getClass(), fallback);
-        }
     }
 
     private static void hookCaptureStage(final Symbols symbols, final ClassLoader classLoader) {

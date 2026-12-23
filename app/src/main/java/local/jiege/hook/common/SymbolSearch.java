@@ -233,7 +233,15 @@ public final class SymbolSearch {
         return hits;
     }
 
+    /** "names" lists one name per known app build, oldest first: the first one that matches wins. */
     private List<String> findField(JSONObject s) throws Exception {
+        for (String name : strings(s, "names")) {
+            JSONObject one = new JSONObject(s.toString());
+            one.remove("names");
+            List<String> hits = findField(one.put("name", name));
+            if (!hits.isEmpty()) return hits;
+        }
+        if (s.has("names")) return new ArrayList<>();
         FieldMatcher matcher = FieldMatcher.create();
         if (s.has("in")) matcher.declaredClass(typeName(s.getString("in")));
         if (s.has("name")) matcher.name(s.getString("name"));

@@ -1751,13 +1751,19 @@
   "Lut3d.mode": {
    "kind": "field",
    "in": "com.oplus.camera.common.utils.Lut3dDataManager",
-   "name": "P",
+   "names": [
+    "P",
+    "Q"
+   ],
    "type": "java.lang.String"
   },
   "Lut3d.index": {
    "kind": "field",
    "in": "com.oplus.camera.common.utils.Lut3dDataManager",
-   "name": "M",
+   "names": [
+    "M",
+    "N"
+   ],
    "type": "int"
   },
   "Lut3d.update": {
