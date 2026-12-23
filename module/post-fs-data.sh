@@ -102,6 +102,8 @@ for LENS in main wide tele ultratele; do
     NAME="com.qti.tuned.lighthouse${LENS}.bin"
     SOURCE="$MODDIR/payload/isp/$NAME"
     TARGET="/odm/lib64/camera/$NAME"
+    # MediaTek devices have no lighthouse tuning files and their module ships none.
+    [ -f "$SOURCE" ] || continue
     chown root:root "$SOURCE"
     chmod 0644 "$SOURCE"
     chcon u:object_r:vendor_file:s0 "$SOURCE" 2>>"$LOG" || true

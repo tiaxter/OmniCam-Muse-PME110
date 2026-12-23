@@ -113,6 +113,7 @@ $env:OMNICAM_PYTHON = 'python'
 `build.ps1` 依次执行色彩目录检查、离线测试、脚本语法检查与 `assembleRelease`。
 
 - **签名**：根目录放有 `port.keystore`（已忽略），或设置了 `OMNICAM_KEYSTORE` 时，读取 `OMNICAM_STORE_PASSWORD`、`OMNICAM_KEY_ALIAS`、`OMNICAM_KEY_PASSWORD` 签名，并打包出 `OmniCam-Muse-<版本>-KSU.zip`；否则只产出未签名 APK。
+- **PME110**：`module/payload` 与 `module/system` 是上游骁龙版（PMA110）的文件。PME110 的 zip 用 `tools/build_pme110_module.py` 打包，这两个目录取自手机上已装的模块（用法见脚本）。
 - 证书与密码不入库。不同证书签名的 APK 不能直接覆盖安装。
 
 ## 适配其他机型

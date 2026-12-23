@@ -113,6 +113,7 @@ $env:OMNICAM_PYTHON = 'python'
 `build.ps1` runs, in order, the colour catalog check, the offline tests, the script syntax check and `assembleRelease`.
 
 - **Signing**: if `port.keystore` (ignored by git) is in the root directory, or `OMNICAM_KEYSTORE` is set, the build reads `OMNICAM_STORE_PASSWORD`, `OMNICAM_KEY_ALIAS` and `OMNICAM_KEY_PASSWORD` to sign, and packages `OmniCam-Muse-<version>-KSU.zip`; otherwise it only produces an unsigned APK.
+- **PME110**: `module/payload` and `module/system` hold the upstream Snapdragon (PMA110) files. Build the PME110 zip with `tools/build_pme110_module.py`, which takes those two folders from the module installed on the phone (usage in the script).
 - Certificates and passwords are not committed. APKs signed with a different certificate cannot be installed over each other.
 
 ## Adapting to other models

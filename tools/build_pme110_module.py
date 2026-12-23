@@ -1,0 +1,71 @@
+"""Build the KernelSU zip for the PME110 (MediaTek) from this repository and a PME110 module.
+
+module/payload and module/system hold the upstream PMA110 (Snapdragon) files: flashing them on a
+PME110 replaces its camera configuration and native libraries with those of another phone. This
+script takes payload/ and system/ from a module already installed on the PME110, and the scripts,
+module.prop and the APK from this repository. It then patches the POP streams
+(patch_pop_streams.py) and adds the GR film LUTs, if given.
+
+Get the base from the phone:
+  adb exec-out "su -c 'cd /data/adb/modules/ricoh_pop_pme110 && tar cf - --exclude=./merged .'" > base.tar
+
+The four gr.*.rgba.bin LUTs are vendor files: keep them, and a zip that contains them, private.
+Without --gr-luts, post-fs-data.sh uses the stand-ins.
+
+Usage: python3 build_pme110_module.py --base base.tar --apk signed.apk [--gr-luts DIR] --out OUT.zip
+"""
+import argparse
+import json
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+from pathlib import Path
+
+from patch_pop_streams import patch
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS = ["module.prop", "customize.sh", "post-fs-data.sh", "post-mount.sh", "service.sh"]
+GR_LUTS = ["gr.posi.rgba.bin", "gr.nega.rgba.bin", "gr.bw.rgba.bin", "gr.hi.bw.rgba.bin"]
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--base", type=Path, required=True)
+    parser.add_argument("--apk", type=Path, required=True)
+    parser.add_argument("--gr-luts", type=Path)
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args()
+
+    with tempfile.TemporaryDirectory() as temp:
+        base, stage = Path(temp, "base"), Path(temp, "stage")
+        with tarfile.open(args.base) as tar:
+            tar.extractall(base, filter="data")
+        if (base / "system/odm/lib64/libBasicTonePhotoX9.so").exists():
+            raise SystemExit("the base contains Snapdragon libraries: not a PME110 module")
+        stage.mkdir()
+        for name in ["payload", "system"]:
+            shutil.copytree(base / name, stage / name)
+        for name in SCRIPTS:
+            shutil.copyfile(ROOT / "module" / name, stage / name)
+
+        config_path = stage / "payload/camera_unit_config"
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+        patch(config)
+        with open(config_path, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(config, f, indent=2, ensure_ascii=False)
+
+        if args.gr_luts:
+            for name in GR_LUTS:
+                shutil.copyfile(args.gr_luts / name, stage / "payload/meishe_lut" / name)
+
+        prop = (stage / "module.prop").read_text(encoding="utf-8")
+        version = next(line for line in prop.splitlines() if line.startswith("version="))[len("version="):]
+        version = version.removeprefix("Muse ").strip()
+        shutil.copyfile(args.apk, stage / f"omnicam-muse-{version}.apk")
+        subprocess.run([sys.executable, str(ROOT / "tools/zip_module.py"), str(stage), str(args.out)], check=True)
+
+
+if __name__ == "__main__":
+    main()

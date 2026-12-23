@@ -13,7 +13,8 @@ bind_library() {
     NAME=$1
     SOURCE="$MODDIR/system/odm/lib64/$NAME"
     TARGET="/odm/lib64/$NAME"
-    test -f "$SOURCE"
+    # The PME110 (MediaTek) module ships libAlgoInterface.so only.
+    [ -f "$SOURCE" ] || return 0
     test -f "$TARGET"
     chown root:root "$SOURCE"
     chmod 0644 "$SOURCE"
