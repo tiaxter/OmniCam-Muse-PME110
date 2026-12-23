@@ -118,6 +118,8 @@ GR 模式向相机的播放器请求自己的音效（14 快门，15/16 长曝�
 
 `OCamFilterMeisheV2::setMesheFilterParam` 只给按名字认识的滤镜设颗粒：`800t.bin`、`fuji-nc.bin`、`fuji_cc.bin`、`fuji-proNegHi.bin`、`ccd_base_cold/warm.bin`，前缀 `portra400`，`800t_master.bin` 与三个富士大师文件，前缀 `blackandwhite_HC_` 或 `positive`。各分支在 `0x1ad02a4` 汇合；`tools/patch_grain_gate.py` 把这里改成跳到代码段尾 `0x2902ea0` 的跳板：颗粒量为负时取反，补上 `x22 = sp + 0x130`，进入黑白／正片的颗粒块 `0x1acfab4`（从 metadata 读全部颗粒参数）。原厂颗粒量都为正，不受影响。
 
+PME110（天玑）：KernelSU 会对应用卸载模块在 `/odm/lib64` 上的覆盖，相机加载的是原厂库，所以由 `customize.sh`（`LibraryPatch`）修改手机自己的库，`post-fs-data.sh` 直接绑定挂载，挂载前核对原厂库的 MD5。`tools/patch_grain_gate_mtk.py`：汇合点 `0xf94614`，黑白／正片颗粒块 `0xf93e08`，空滤镜类型的跳过判断 `0xf97288`，跳板在代码段尾 `0x1fc2a00`。`callerType` 为 1 的快速图原厂就不加颗粒，只有最终成片有。
+
 标准不下发滤镜参数，拍照清单也没有滤镜节点（预览决策里被去掉）。强度大于 0 时，`ApsProcessor.createMetaItemInfo` 之后给大师模式的拍照 metadata 补上空的 `filter_type` 和同一组颗粒参数，并把 `aps_algo_filter` 插到应用自建清单里它之后的节点（眼部增强、超级文本、星芒、鱼眼、旋转镜像、移轴、水印）之前。`doFilterProcessV2` 在类型为空且黑柔、星光、复古都关时跳过节点（`0x1ad2e64`）；第二个跳板（`0x2902ec4`）照该函数读 `retro_filter_intensity` 的写法读 `filter_grain_amount`，为负才进入节点，节点不加载 LUT。
 
 ## 大师 LUT 槽与对比度

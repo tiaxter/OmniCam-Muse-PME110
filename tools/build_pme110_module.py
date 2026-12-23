@@ -2,17 +2,18 @@
 
 module/payload and module/system hold the upstream PMA110 (Snapdragon) files: flashing them on a
 PME110 replaces its camera configuration and native libraries with those of another phone. This
-script takes payload/ and system/ from a module already installed on the PME110, and the scripts,
-module.prop, patches/, our GR LUTs and the APK from this repository. customize.sh patches the phone's own
-camera_unit_config while flashing; the packaged one (patch_pop_streams.py) is the fallback.
+script takes payload/ from an existing PME110 module, and the scripts, module.prop, patches/, our GR LUTs
+and the APK from this repository. customize.sh patches the phone's own camera_unit_config and
+libAlgoInterface.so while flashing; the packaged config (patch_pop_streams.py) is the fallback. The base's
+libAlgoInterface.so comes from an older firmware and crashes the current camera: it is left out.
 
-Get the base from the phone:
+The base is a PME110 release zip (CI uses the public v4.4.4-pme110.20), or comes from the phone:
   adb exec-out "su -c 'cd /data/adb/modules/ricoh_pop_pme110 && tar cf - --exclude=./merged .'" > base.tar
 
 The four gr.*.rgba.bin LUTs are vendor files: keep them, and a zip that contains them, private.
 tools/extract_gr_luts.py gets them from a firmware. Without --gr-luts the module uses ours (make_gr_luts.py).
 
-Usage: python3 build_pme110_module.py --base base.tar --apk signed.apk [--gr-luts DIR] --out OUT.zip
+Usage: python3 build_pme110_module.py --base base.zip|base.tar --apk signed.apk [--gr-luts DIR] --out OUT.zip
 """
 import argparse
 import json
@@ -21,6 +22,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import zipfile
 from pathlib import Path
 
 from patch_pop_streams import patch
@@ -40,13 +42,17 @@ def main():
 
     with tempfile.TemporaryDirectory() as temp:
         base, stage = Path(temp, "base"), Path(temp, "stage")
-        with tarfile.open(args.base) as tar:
-            tar.extractall(base, filter="data")
+        if zipfile.is_zipfile(args.base):
+            with zipfile.ZipFile(args.base) as archive:
+                archive.extractall(base)
+        else:
+            with tarfile.open(args.base) as tar:
+                tar.extractall(base, filter="data")
         if (base / "system/odm/lib64/libBasicTonePhotoX9.so").exists():
             raise SystemExit("the base contains Snapdragon libraries: not a PME110 module")
         stage.mkdir()
-        for name in ["payload", "system"]:
-            shutil.copytree(base / name, stage / name)
+        # The phone's own patched library, if the base was flashed with one: customize.sh makes it again.
+        shutil.copytree(base / "payload", stage / "payload", ignore=shutil.ignore_patterns("libAlgoInterface.so*"))
         for name in SCRIPTS:
             shutil.copyfile(ROOT / "module" / name, stage / name)
         for name in ["patches", "payload/gr_luts"]:

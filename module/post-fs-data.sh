@@ -58,8 +58,8 @@ bind_merged_dir() {
 log "begin"
 
 # Release our configuration and resource binds before rebuilding their sources.
-# Hybrid Mount and post-mount.sh manage the separate /odm/lib64 mount tree.
-for TARGET in $(awk -v root="${MODDIR#/data}/" 'index($4, root) == 1 && index($5, "/odm/etc/") == 1 { print $1, $5 }' /proc/self/mountinfo | sort -rn | cut -d ' ' -f 2); do
+# Hybrid Mount and post-mount.sh manage the rest of the separate /odm/lib64 mount tree.
+for TARGET in $(awk -v root="${MODDIR#/data}/" 'index($4, root) == 1 && (index($5, "/odm/etc/") == 1 || $5 == "/odm/lib64/libAlgoInterface.so") { print $1, $5 }' /proc/self/mountinfo | sort -rn | cut -d ' ' -f 2); do
     log "release $TARGET"
     umount -l "$TARGET" >> "$LOG" 2>&1 || exit 1
 done
@@ -69,6 +69,25 @@ for NAME in camera_unit_config camera_unit_feature_config.protobuf oplus_camera_
 done
 # Forced shutter sound stream at the system volume curve (see tools/patch_audio_volumes.py).
 bind_file "$MODDIR/payload/audio_policy_volumes.xml" /odm/etc/audio/audio_policy_volumes.xml
+
+# Master grain: the phone's own library, patched by customize.sh. It is bound here because KernelSU removes the
+# module's /odm/lib64 overlay from apps, the camera included, but not these binds. After a firmware update the
+# factory library no longer matches: it stays in use until the module is flashed again.
+LIB=$MODDIR/payload/libAlgoInterface.so
+LIB_TARGET=/odm/lib64/libAlgoInterface.so
+if [ ! -f "$LIB" ]; then
+    log "grain library not installed"
+elif [ "$(md5sum "$LIB_TARGET" | cut -d ' ' -f 1)" != "$(cat "$LIB.factory")" ]; then
+    log "grain library skipped, the factory library changed"
+else
+    chown root:root "$LIB"
+    chmod 0644 "$LIB"
+    if chcon u:object_r:same_process_hal_file:s0 "$LIB" 2>>"$LOG" && mount --bind "$LIB" "$LIB_TARGET" >>"$LOG" 2>&1; then
+        log "grain library bind ok"
+    else
+        log "grain library bind FAIL"
+    fi
+fi
 
 bind_merged_dir /odm/etc/camera/meishe_lut "$MODDIR/payload/meishe_lut" "$MODDIR/merged/meishe_lut" /odm/etc/camera/meishe_lut
 

@@ -1,0 +1,26 @@
+{
+  "source_sha256": "22233a7a24f76902b9bcd1403bd161e7f72a0f0d6ae89efed0c41f81e96298d7",
+  "result_sha256": "9991808229c6ac703cb1ab20d2caa0906ec4d233686a92994ff5ad8e47d331f8",
+  "edits": [
+    {
+      "offset": "0xd0",
+      "bytes": "00f05901"
+    },
+    {
+      "offset": "0xd8",
+      "bytes": "00f05901"
+    },
+    {
+      "offset": "0xf94614",
+      "bytes": "fbb84014"
+    },
+    {
+      "offset": "0xf97288",
+      "bytes": "e7ad4014"
+    },
+    {
+      "offset": "0x1fc2a00",
+      "bytes": "e07340bd0820201e64000054e90240390247bf170040211ee07300bd19229052fa44bf174b020035280200b56911fff029b10391208b40f92001c03dc8048052a8020039a012803c281140b9a81201b8e10315aa00e4002fc96faa970820201e440000540b52bf17ec031f2a5152bf17"
+    }
+  ]
+}
