@@ -2,3 +2,5 @@
 # keep it unobfuscated so logs and stack traces stay readable.
 -keep class local.jiege.hook.** { *; }
 -dontwarn de.robv.android.xposed.**
+# Started by name from customize.sh while the module is flashed.
+-keep class local.jiege.install.** { *; }

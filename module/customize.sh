@@ -14,3 +14,22 @@ else
 fi
 printf 'installed %s -> %s: %s\n' "${HAVE:-none}" "$WANT" "$RESULT" > "$MODPATH/install.log"
 ui_print "- Settings app: $RESULT"
+
+# POP, GR and tilt-shift streams (patches/camera_unit_config.json): added to the phone's own factory file, so
+# the result fits its firmware. A plain bind of /odm shows the factory files under this module's own mounts.
+CONFIG=etc/camera/config/camera_unit_config
+FACTORY=$MODPATH/factory_odm
+OUT=$MODPATH/payload/camera_unit_config
+RESULT="factory file not readable"
+mkdir -p "$FACTORY"
+if mount --bind /odm "$FACTORY"; then
+    cp "$FACTORY/$CONFIG" "$MODPATH/factory.json"
+    umount "$FACTORY"
+    RESULT=$(CLASSPATH="$APK" app_process /system/bin local.jiege.install.ConfigPatch \
+        "$MODPATH/factory.json" "$MODPATH/patches/camera_unit_config.json" "$MODPATH/patched.json" 2>&1 | tail -n 1)
+    [ -s "$MODPATH/patched.json" ] && mv "$MODPATH/patched.json" "$OUT"
+fi
+rm -f "$MODPATH/factory.json" "$MODPATH/patched.json"
+rmdir "$FACTORY"
+echo "camera_unit_config: $RESULT" >> "$MODPATH/install.log"
+ui_print "- POP camera streams: $RESULT"

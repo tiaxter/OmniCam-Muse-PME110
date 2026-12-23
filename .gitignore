@@ -10,6 +10,10 @@
 *.idsig
 *.keystore
 
+# original RICOH GR LUTs (tools/extract_gr_luts.py); ours are in module/payload/gr_luts
+gr.*.rgba.bin
+!/module/payload/gr_luts/gr.*.rgba.bin
+
 # python caches
 __pycache__/
 *.pyc

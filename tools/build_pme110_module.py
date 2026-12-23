@@ -3,14 +3,14 @@
 module/payload and module/system hold the upstream PMA110 (Snapdragon) files: flashing them on a
 PME110 replaces its camera configuration and native libraries with those of another phone. This
 script takes payload/ and system/ from a module already installed on the PME110, and the scripts,
-module.prop and the APK from this repository. It then patches the POP streams
-(patch_pop_streams.py) and adds the GR film LUTs, if given.
+module.prop, patches/, our GR LUTs and the APK from this repository. customize.sh patches the phone's own
+camera_unit_config while flashing; the packaged one (patch_pop_streams.py) is the fallback.
 
 Get the base from the phone:
   adb exec-out "su -c 'cd /data/adb/modules/ricoh_pop_pme110 && tar cf - --exclude=./merged .'" > base.tar
 
 The four gr.*.rgba.bin LUTs are vendor files: keep them, and a zip that contains them, private.
-Without --gr-luts, post-fs-data.sh uses the stand-ins.
+tools/extract_gr_luts.py gets them from a firmware. Without --gr-luts the module uses ours (make_gr_luts.py).
 
 Usage: python3 build_pme110_module.py --base base.tar --apk signed.apk [--gr-luts DIR] --out OUT.zip
 """
@@ -49,6 +49,8 @@ def main():
             shutil.copytree(base / name, stage / name)
         for name in SCRIPTS:
             shutil.copyfile(ROOT / "module" / name, stage / name)
+        for name in ["patches", "payload/gr_luts"]:
+            shutil.copytree(ROOT / "module" / name, stage / name, dirs_exist_ok=True)
 
         config_path = stage / "payload/camera_unit_config"
         config = json.loads(config_path.read_text(encoding="utf-8"))

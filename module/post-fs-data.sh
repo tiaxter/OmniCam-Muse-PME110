@@ -72,17 +72,15 @@ bind_file "$MODDIR/payload/audio_policy_volumes.xml" /odm/etc/audio/audio_policy
 
 bind_merged_dir /odm/etc/camera/meishe_lut "$MODDIR/payload/meishe_lut" "$MODDIR/merged/meishe_lut" /odm/etc/camera/meishe_lut
 
-# GR styles: MTK firmware names the four film LUTs but does not ship them. The nearest LUTs at hand stand in
-# for them (they are not the Ricoh originals); a firmware that has the originals keeps them.
-stage_gr_lut() {
-    LUTS=$MODDIR/merged/meishe_lut
-    [ -f "$LUTS/$1" ] && return 0
-    if cp -a "$LUTS/$2" "$LUTS/$1" 2>>"$LOG"; then log "GR LUT $1 from $2"; else log "GR LUT $1 FAIL"; fi
-}
-stage_gr_lut gr.posi.rgba.bin JG_RICOH_POSITIVE.cube.rgb.bin
-stage_gr_lut gr.nega.rgba.bin JG_RICOH_NEGATIVE.cube.rgb.bin
-stage_gr_lut gr.bw.rgba.bin mono.cube.rgb.bin
-stage_gr_lut gr.hi.bw.rgba.bin blackandwhite.cube.rgb.bin
+# GR styles: MTK firmware names the four film LUTs but does not ship them. Ours (tools/make_gr_luts.py) fill in;
+# originals from the firmware or from payload/meishe_lut (tools/extract_gr_luts.py) are kept.
+for NAME in gr.posi.rgba.bin gr.nega.rgba.bin gr.bw.rgba.bin gr.hi.bw.rgba.bin; do
+    LUT=$MODDIR/merged/meishe_lut/$NAME
+    [ -f "$LUT" ] && continue
+    if cp "$MODDIR/payload/gr_luts/$NAME" "$LUT" 2>>"$LOG"; then log "GR LUT $NAME: ours"; else log "GR LUT $NAME FAIL"; fi
+    chmod 0644 "$LUT"
+    chcon u:object_r:vendor_configs_file:s0 "$LUT" 2>>"$LOG" || true
+done
 
 BT_EXTRA=$MODDIR/merged/basictone_extra
 rm -rf "$BT_EXTRA"
