@@ -115,6 +115,7 @@ $env:OMNICAM_PYTHON = 'python'
 - **签名**：根目录放有 `port.keystore`（已忽略），或设置了 `OMNICAM_KEYSTORE` 时，读取 `OMNICAM_STORE_PASSWORD`、`OMNICAM_KEY_ALIAS`、`OMNICAM_KEY_PASSWORD` 签名，并打包出 `OmniCam-Muse-<版本>-KSU.zip`；否则只产出未签名 APK。
 - **PME110**：`module/payload` 与 `module/system` 是上游骁龙版（PMA110）的文件。PME110 的 zip 用 `tools/build_pme110_module.py` 打包，`payload/` 取自现有的 PME110 模块：发布的 zip 或手机上已装的模块（用法见脚本）。
 - **PME110 的大师颗粒**：刷入模块时按 `module/patches/libAlgoInterface.json`（由 `tools/patch_grain_gate_mtk.py` 生成）修改手机自己的 `libAlgoInterface.so`。只适用于相机 7.006.304 的库，其他版本不改；固件更新后使用原厂库，直到重新刷入模块。颗粒出现在最终成片里（离开取景或点开缩略图几秒后处理完成），快速预存图没有颗粒。
+- **GitHub Actions**：`.github/workflows/build.yml` 在每次推送时构建签名 APK 与 PME110 zip，作为该次运行的产物提供下载。`payload/` 取自公开发布的 v4.4.4-pme110.20，以 SHA-256 锁定。签名使用仓库 Secrets `OMNICAM_KEYSTORE_BASE64`、`OMNICAM_STORE_PASSWORD`、`OMNICAM_KEY_ALIAS`、`OMNICAM_KEY_PASSWORD`；未设置时使用一次性测试密钥，文件名带 `-testkey`，该 APK 不能覆盖安装已有应用。
 - **GR LUT**：`tools/make_gr_luts.py` 用公式和少量参数生成近似的 Posi、Nega、BW、Hi BW（Posi 和 Nega 的参数以原版为参照拟合）。仓库不含原版文件；`tools/extract_gr_luts.py` 可从你自己下载的固件中提取，请勿公开原版文件或包含它们的 zip。
 - 证书与密码不入库。不同证书签名的 APK 不能直接覆盖安装。
 

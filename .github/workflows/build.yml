@@ -1,0 +1,109 @@
+name: Build
+
+on:
+  push:
+    branches: ["**"]
+    paths-ignore: ["**.md"]
+  pull_request:
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Public PME110 release that supplies the module's payload/ (module/payload here is the Snapdragon one).
+  BASE_URL: https://github.com/ZechXavier/OmniCam-Muse-PME110/releases/download/v4.4.4-pme110.20/OmniCam-Muse-4.4.4-pme110-KSU.zip
+  BASE_SHA256: 0802be964aa643e31578b877af84d3ab02dafdb774ecabf5f800f75213369cb2
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Check module scripts and colour catalogue
+        run: |
+          for script in module/*.sh; do sh -n "$script"; done
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet numpy==2.3.5
+          "$RUNNER_TEMP/venv/bin/python" tools/mastercolor/check_catalog.py
+
+      - name: Install Android packages
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+            "platforms;android-37.0" "ndk;29.0.14206865" "cmake;3.22.1" > /dev/null
+
+      - name: Prepare signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.OMNICAM_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.OMNICAM_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.OMNICAM_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.OMNICAM_KEY_PASSWORD }}
+        run: |
+          keystore="$RUNNER_TEMP/omnicam.keystore"
+          suffix=""
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          else
+            echo "::warning::No OMNICAM_KEYSTORE_BASE64 secret: signed with a one-off test key, so the APK cannot update an installed app."
+            suffix="-testkey"
+            STORE_PASSWORD=testkey KEY_ALIAS=testkey KEY_PASSWORD=testkey
+            keytool -genkeypair -keystore "$keystore" -storepass testkey -keypass testkey -alias testkey \
+              -keyalg RSA -keysize 2048 -validity 30 -dname "CN=OmniCam Muse CI test"
+          fi
+          version=$(sed -n 's/^version=Muse //p' module/module.prop)
+          {
+            echo "OMNICAM_KEYSTORE=$keystore"
+            echo "OMNICAM_STORE_PASSWORD=$STORE_PASSWORD"
+            echo "OMNICAM_KEY_ALIAS=$KEY_ALIAS"
+            echo "OMNICAM_KEY_PASSWORD=$KEY_PASSWORD"
+            echo "APK=OmniCam-Muse-$version$suffix.apk"
+            echo "ZIP=OmniCam-Muse-$version-PME110-KSU$suffix.zip"
+          } >> "$GITHUB_ENV"
+
+      - name: Build APK
+        run: |
+          ./gradlew :app:assembleRelease --console=plain
+          cp app/build/outputs/apk/release/app-release.apk "$APK"
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 | sort -V | tail -n 1)
+          "$tools/apksigner" verify --print-certs "$APK"
+
+      - name: Restore module base
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: base.zip
+          key: module-base-${{ env.BASE_SHA256 }}
+
+      - name: Build module zip
+        run: |
+          [ -f base.zip ] || curl --fail --silent --show-error --location --retry 3 --output base.zip "$BASE_URL"
+          echo "$BASE_SHA256  base.zip" | sha256sum --check
+          python3 tools/build_pme110_module.py --base base.zip --apk "$APK" --out "$ZIP"
+          sha256sum "$APK" "$ZIP" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Uploaded as they are: the module zip can be flashed as downloaded.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ env.APK }}
+          archive: false
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ env.ZIP }}
+          archive: false
+          if-no-files-found: error
