@@ -54,7 +54,7 @@ add(
  CaptureParams__onModeSwitch=M(**{"in": "@CaptureParams"}, params=["com.oplus.camera.protocal.event.message.modeProtocol.EventMessageModeSwitcherStage"], ret="void", strings=["CaptureParamPresenter"]),
  CaptureParams__releasePanel=M(**{"in": "@CaptureParams"}, params=[], ret="void", strings=["com.oplus.camera.feature.filter"]),
  # CaptureParams.Q3(): refreshes the effect entry button's state, and returns at once when GrSupport.supported()
- CaptureParams__refreshEffectEntry=M(**{"in": "@CaptureParams"}, name="Q3", params=[], ret="void"),
+ CaptureParams__refreshEffectEntry=M(**{"in": "@CaptureParams"}, params=[], ret="void", invokes=["@GrSupport.supported", "Lcom/oplus/camera/common/thread/ThreadManager;->m(Ljava/lang/Runnable;)V"]),
  CaptureParams__menuClick=M(**{"in": "@CaptureParams"}, params=[S, S, "boolean"], ret="void", strings=["pref_lux_priority_key"]),
  FeaturePresenter=K(strings=["BaseFeaturePresenter", "setStateEvent, not cache in hashMap"]),
  FeatureKey=K(paramOf=["@FeaturePresenter.feature", 1]),
@@ -78,7 +78,7 @@ add(
  PalettePreview__request=F(**{"in": "@PalettePreview"}, name="l"),
  # "the viewfinder needs the basic tone / palette LUT texture" (z2 / n2): photo mode answers from the palette flag, 哈苏超清 overrides it with false
  Mode__needBasicToneLut=M(params=[], ret="boolean", strings=["needBasicToneLutTexture"]),
- Lut3dData__paletteMode=M(**{"in": "com.oplus.camera.common.utils.Lut3dDataManager"}, params=[S], ret="boolean", static=True, strings=["com.oplus.feature.color.palette.support"]),
+ Lut3dData__paletteMode=M(params=["java.lang.String"], ret="boolean", static=True, strings=["com.oplus.feature.color.palette.support"]),
  Mode__afMode=M(**{"in": "@BaseMode"}, params=[], ret="int", fields=["Landroid/hardware/camera2/CameraCharacteristics;->CONTROL_AF_AVAILABLE_MODES:Landroid/hardware/camera2/CameraCharacteristics$Key;"]),
  # capture stage request (GR effect bundle)
  StageRequest__putBundle=M(params=["com.oplus.ocs.camera.CameraParameter$PreviewKey", "android.os.Bundle"], ret="void", abstract=True),
@@ -180,7 +180,7 @@ add(
  SoundPlayer=K(strings=["OplusPlaySound Thread", "releaseSoundPool."]),
  SoundPlayer__instance=M(**{"in": "@SoundPlayer"}, params=[], ret="@SoundPlayer", static=True),
  SoundPlayer__silence=M(**{"in": "@SoundPlayer"}, params=["long"], ret="void", strings=["com.oplus.blockVibration.delay"], notInvokes=["Landroid/os/ConditionVariable;->block(J)Z"]),
- SoundPlayer__unsilence=M(**{"in": "@SoundPlayer"}, params=["long"], ret="void", invokes=["Landroid/os/ConditionVariable;->block(J)Z"]),
+ SoundPlayer__unsilence=M(**{"in": "@SoundPlayer"}, params=["long"], ret="void", strings=["com.oplus.blockVibration.delay"], invokes=["Landroid/os/ConditionVariable;->block(J)Z"]),
  SoundPlayer__refresh=M(**{"in": "@SoundPlayer"}, params=["int"], ret="void", invokes=["Landroid/media/AudioManager;->getRingerMode()I", "Landroid/media/AudioManager;->getStreamVolume(I)I"]),
  SoundPlayer__pools=F(**{"in": "@SoundPlayer"}, type="android.media.SoundPool", multi=True),
  # mode number (intent extra "mode") -> mode name; KeyLaunchMode

@@ -12,7 +12,7 @@ add(
 MSB = "com.oplus.camera.control.MainShutterButton"
 add(
  Zoom__labelBitmap=F(**{"in": ZSB}, name="I6", type="android.graphics.Bitmap"),
- Zoom__fadeLabels=M(**{"in": ZSB}, name="b", params=[], ret="void"),
+ Zoom__fadeLabels=M(**{"in": "com.oplus.camera.feature.zoom.view.ZoomSeekBar"}, params=[], ret="void", invokes=["@ZoomBase.switchLabels"]),
  ZoomBase__fadeLabels=M(**{"in": "@ZoomBase"}, overrideOf="@Zoom.fadeLabels"),
  ZoomUi__bar=F(**{"in": "@ZoomUi"}, readBy=["@ZoomUi.setUnit"]),
  Card__texts=F(**{"in": "@Card"}, type="com.oplus.camera.common.view.StrokeTextView", multi=True),
@@ -85,8 +85,8 @@ add(
  ScaleBar__setListener=M(**{"in": SB}, name="setScaleBarValueChangeListener"),
  ScaleBarListener=K(paramOf=["@ScaleBar.setListener", 0]),
  # position the bar on an index: select (index + notify flag), then scroll the scale to it
- ScaleBar__select=M(**{"in": SB}, name="L", params=["int", "boolean"], ret="void"),
- ScaleBar__scrollTo=M(**{"in": SB}, name="G", params=["int"], ret="void"),
+ ScaleBar__select=M(**{"in": "com.oplus.camera.coui.seekbar.HSScaleBar"}, params=["int", "boolean"], ret="void", invokes=["Lcom/oplus/camera/common/thread/ThreadManager;->m(Ljava/lang/Runnable;)V"]),
+ ScaleBar__scrollTo=M(**{"in": "com.oplus.camera.coui.seekbar.HSScaleBar"}, params=["int"], ret="void", invokes=["Landroid/view/View;->postInvalidate()V"], notInvokes=["@ScaleBar.refreshText"]),
  FilterNames__presenter=F(**{"in": "@FilterNames"}, type="@CaptureParams"),
  # current filter: the presenter's filter index into the mode's filter types (FilterNames.types)
  CaptureParams__filterIndex=M(**{"in": "@CaptureParams"}, params=[], ret="int", strings=["com.oplus.camera.feature.filter"]),
@@ -101,4 +101,24 @@ add(
 L3D = "com.oplus.camera.common.utils.Lut3dDataManager"
 add(
  Lut3d__update=M(**{"in": L3D}, params=[], ret="void", strings=["updateBasicToneData, palette branch skip process, capModeName: "]),
+)
+
+# FilterPresenter's style switch, the zoom label timer and the scale bar's state and scroll (camera 7.006.304:
+# the names moved, so these go by what the methods do)
+add(
+ ZoomBase__switchLabels=M(**{"in": "@ZoomBase"}, params=["boolean"], ret="void", invokes=["Landroid/animation/AnimatorSet;->start()V", "Landroid/os/Handler;->sendEmptyMessageDelayed(IJ)Z"]),
+ ScaleBar__setUiState=M(**{"in": "com.oplus.camera.coui.seekbar.HSScaleBar"}, name="setUiState", params=["int"], ret="void"),
+ ScaleBar__uiState=F(**{"in": "com.oplus.camera.coui.seekbar.HSScaleBar"}, type="int", writtenBy=["@ScaleBar.setUiState"]),
+ ScaleBar__measure=M(**{"in": "com.oplus.camera.coui.seekbar.HSScaleBar"}, name="onMeasure", params=["int", "int"], ret="void"),
+ ScaleBar__jumpTo=M(**{"in": "com.oplus.camera.coui.seekbar.HSScaleBar"}, params=["int"], ret="void", calledBy=["@ScaleBar.measure"], invokes=["Landroid/view/View;->postInvalidate()V"]),
+ ScaleBar__refreshText=M(**{"in": "com.oplus.camera.coui.seekbar.HSScaleBar"}, params=[], ret="void", calledBy=["@ScaleBar.jumpTo"]),
+ FilterPresenter__nextStyle=M(**{"in": "@FilterPresenter"}, params=[], ret="void", strings=["scrollToNextEffectStyle return, effect style param adjusting"]),
+ FilterPresenter__palette=M(**{"in": "@FilterPresenter"}, params=[], ret="boolean", strings=["key_support_palette"]),
+ FilterPresenter__styleMode=M(**{"in": "@FilterPresenter"}, params=[], ret="boolean", calledBy=["@FilterPresenter.nextStyle"], invokes=["@FilterPresenter.palette"]),
+ FilterPresenter__clampStyle=M(**{"in": "@FilterPresenter"}, params=["int", "int"], ret="boolean", calledBy=["@FilterPresenter.nextStyle"]),
+ FilterPresenter__styleTarget=F(**{"in": "@FilterPresenter"}, type="int", writtenBy=["@FilterPresenter.clampStyle"]),
+ FilterPresenter__storeStyle=M(**{"in": "@FilterPresenter"}, params=["int"], ret="void", calledBy=["@FilterPresenter.nextStyle"], invokes=["Lcom/oplus/camera/data/DataManager;->g(Lcom/oplus/camera/data/DataKey;Ljava/lang/Object;)V"]),
+ FilterPresenter__styleCurrent=M(**{"in": "@FilterPresenter"}, params=[], ret="int", calledBy=["@FilterPresenter.nextStyle"], invokes=["@FilterPresenter.currentIndex"]),
+ FilterPresenter__styleFilter=M(**{"in": "@FilterPresenter"}, params=[], ret="int", calledBy=["@FilterPresenter.nextStyle"], invokes=["@FilterPresenter.styleCurrent"]),
+ FilterPresenter__syncPalette=M(**{"in": "@FilterPresenter"}, params=[], ret="void", calledBy=["@FilterPresenter.nextStyle"], invokes=["@FilterPresenter.palette", "@FilterMenuHolder.title"]),
 )

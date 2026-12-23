@@ -475,9 +475,12 @@
   "CaptureParams.refreshEffectEntry": {
    "kind": "method",
    "in": "@CaptureParams",
-   "name": "Q3",
    "params": [],
-   "ret": "void"
+   "ret": "void",
+   "invokes": [
+    "@GrSupport.supported",
+    "Lcom/oplus/camera/common/thread/ThreadManager;->m(Ljava/lang/Runnable;)V"
+   ]
   },
   "CaptureParams.menuClick": {
    "kind": "method",
@@ -630,7 +633,6 @@
   },
   "Lut3dData.paletteMode": {
    "kind": "method",
-   "in": "com.oplus.camera.common.utils.Lut3dDataManager",
    "params": [
     "java.lang.String"
    ],
@@ -1521,15 +1523,6 @@
    "ret": "@SoundPlayer",
    "static": true
   },
-  "SoundPlayer.blocker": {
-   "kind": "method",
-   "in": "@SoundPlayer",
-   "params": [],
-   "ret": "void",
-   "invokes": [
-    "Landroid/os/ConditionVariable;->block(J)Z"
-   ]
-  },
   "SoundPlayer.silence": {
    "kind": "method",
    "in": "@SoundPlayer",
@@ -1541,8 +1534,7 @@
     "com.oplus.blockVibration.delay"
    ],
    "notInvokes": [
-    "Landroid/os/ConditionVariable;->block(J)Z",
-    "@SoundPlayer.blocker"
+    "Landroid/os/ConditionVariable;->block(J)Z"
    ]
   },
   "SoundPlayer.unsilence": {
@@ -1552,8 +1544,11 @@
     "long"
    ],
    "ret": "void",
+   "strings": [
+    "com.oplus.blockVibration.delay"
+   ],
    "invokes": [
-    "@SoundPlayer.blocker"
+    "Landroid/os/ConditionVariable;->block(J)Z"
    ]
   },
   "SoundPlayer.refresh": {
@@ -1810,12 +1805,26 @@
    "name": "I6",
    "type": "android.graphics.Bitmap"
   },
+  "ZoomBase.switchLabels": {
+   "kind": "method",
+   "in": "@ZoomBase",
+   "params": [
+    "boolean"
+   ],
+   "ret": "void",
+   "invokes": [
+    "Landroid/animation/AnimatorSet;->start()V",
+    "Landroid/os/Handler;->sendEmptyMessageDelayed(IJ)Z"
+   ]
+  },
   "Zoom.fadeLabels": {
    "kind": "method",
    "in": "com.oplus.camera.feature.zoom.view.ZoomSeekBar",
-   "name": "b",
    "params": [],
-   "ret": "void"
+   "ret": "void",
+   "invokes": [
+    "@ZoomBase.switchLabels"
+   ]
   },
   "ZoomBase.fadeLabels": {
    "kind": "method",
@@ -2236,24 +2245,81 @@
     0
    ]
   },
-  "ScaleBar.select": {
-   "kind": "method",
+  "ScaleBar.uiState": {
+   "kind": "field",
    "in": "com.oplus.camera.coui.seekbar.HSScaleBar",
-   "name": "L",
-   "params": [
-    "int",
-    "boolean"
-   ],
-   "ret": "void"
+   "type": "int",
+   "writtenBy": [
+    "@ScaleBar.setUiState"
+   ]
   },
-  "ScaleBar.scrollTo": {
+  "ScaleBar.setUiState": {
    "kind": "method",
    "in": "com.oplus.camera.coui.seekbar.HSScaleBar",
-   "name": "G",
+   "name": "setUiState",
    "params": [
     "int"
    ],
    "ret": "void"
+  },
+  "ScaleBar.select": {
+   "kind": "method",
+   "in": "com.oplus.camera.coui.seekbar.HSScaleBar",
+   "params": [
+    "int",
+    "boolean"
+   ],
+   "ret": "void",
+   "invokes": [
+    "Lcom/oplus/camera/common/thread/ThreadManager;->m(Ljava/lang/Runnable;)V"
+   ]
+  },
+  "ScaleBar.measure": {
+   "kind": "method",
+   "in": "com.oplus.camera.coui.seekbar.HSScaleBar",
+   "name": "onMeasure",
+   "params": [
+    "int",
+    "int"
+   ],
+   "ret": "void"
+  },
+  "ScaleBar.jumpTo": {
+   "kind": "method",
+   "in": "com.oplus.camera.coui.seekbar.HSScaleBar",
+   "params": [
+    "int"
+   ],
+   "ret": "void",
+   "calledBy": [
+    "@ScaleBar.measure"
+   ],
+   "invokes": [
+    "Landroid/view/View;->postInvalidate()V"
+   ]
+  },
+  "ScaleBar.refreshText": {
+   "kind": "method",
+   "in": "com.oplus.camera.coui.seekbar.HSScaleBar",
+   "params": [],
+   "ret": "void",
+   "calledBy": [
+    "@ScaleBar.jumpTo"
+   ]
+  },
+  "ScaleBar.scrollTo": {
+   "kind": "method",
+   "in": "com.oplus.camera.coui.seekbar.HSScaleBar",
+   "params": [
+    "int"
+   ],
+   "ret": "void",
+   "invokes": [
+    "Landroid/view/View;->postInvalidate()V"
+   ],
+   "notInvokes": [
+    "@ScaleBar.refreshText"
+   ]
   },
   "FilterNames.presenter": {
    "kind": "field",
@@ -2589,25 +2655,43 @@
     "Lcom/oplus/camera/filter/FilterHelper;->setImageResource(Landroid/content/res/Resources;Ljava/lang/String;IIZZZZLjava/util/List;Lcom/oplus/camera/filter/FilterHelper$ImageCallback;Landroid/util/Size;ZZZZZLjava/lang/String;Z)V"
    ]
   },
+  "FilterPresenter.nextStyle": {
+   "kind": "method",
+   "in": "@FilterPresenter",
+   "params": [],
+   "ret": "void",
+   "strings": [
+    "scrollToNextEffectStyle return, effect style param adjusting"
+   ]
+  },
   "FilterPresenter.palette": {
    "kind": "method",
    "in": "@FilterPresenter",
-   "name": "X3",
    "params": [],
-   "ret": "boolean"
+   "ret": "boolean",
+   "strings": [
+    "key_support_palette"
+   ]
   },
   "FilterPresenter.styleMode": {
    "kind": "method",
    "in": "@FilterPresenter",
-   "name": "O3",
    "params": [],
-   "ret": "boolean"
+   "ret": "boolean",
+   "calledBy": [
+    "@FilterPresenter.nextStyle"
+   ],
+   "invokes": [
+    "@FilterPresenter.palette"
+   ]
   },
   "FilterPresenter.styleTarget": {
    "kind": "field",
    "in": "@FilterPresenter",
-   "name": "t1",
-   "type": "int"
+   "type": "int",
+   "writtenBy": [
+    "@FilterPresenter.clampStyle"
+   ]
   },
   "FilterPresenter.paletteList": {
    "kind": "field",
@@ -2623,18 +2707,23 @@
     "int"
    ],
    "ret": "boolean",
-   "fields": [
-    "@FilterPresenter.styleTarget"
+   "calledBy": [
+    "@FilterPresenter.nextStyle"
    ]
   },
   "FilterPresenter.storeStyle": {
    "kind": "method",
    "in": "@FilterPresenter",
-   "name": "p4",
    "params": [
     "int"
    ],
-   "ret": "void"
+   "ret": "void",
+   "calledBy": [
+    "@FilterPresenter.nextStyle"
+   ],
+   "invokes": [
+    "Lcom/oplus/camera/data/DataManager;->g(Lcom/oplus/camera/data/DataKey;Ljava/lang/Object;)V"
+   ]
   },
   "FilterPresenter.applyFilter": {
    "kind": "method",
@@ -2653,9 +2742,11 @@
    "in": "@FilterPresenter",
    "params": [],
    "ret": "int",
+   "calledBy": [
+    "@FilterPresenter.nextStyle"
+   ],
    "invokes": [
-    "@FilterPresenter.currentIndex",
-    "Lcom/oplus/camera/data/DataManager;->b(Lcom/oplus/camera/data/DataKey;Ljava/lang/Object;)Ljava/lang/Object;"
+    "@FilterPresenter.currentIndex"
    ]
   },
   "FilterPresenter.styleFilter": {
@@ -2663,12 +2754,11 @@
    "in": "@FilterPresenter",
    "params": [],
    "ret": "int",
-   "strings": [
-    "com.oplus.camera.feature.capture_params"
+   "calledBy": [
+    "@FilterPresenter.nextStyle"
    ],
    "invokes": [
-    "@FilterPresenter.styleCurrent",
-    "Ljava/lang/Math;->max(II)I"
+    "@FilterPresenter.styleCurrent"
    ]
   },
   "FilterPresenter.syncPalette": {
@@ -2676,6 +2766,9 @@
    "in": "@FilterPresenter",
    "params": [],
    "ret": "void",
+   "calledBy": [
+    "@FilterPresenter.nextStyle"
+   ],
    "invokes": [
     "@FilterPresenter.palette",
     "@FilterMenuHolder.title"
@@ -2858,14 +2951,21 @@
   "Personalized.style": {
    "kind": "field",
    "in": "com.oplus.gallery.photoeditor.editingvvm.watermarkpersonalized.WatermarkPersonalizedEditSection",
-   "name": "g1",
-   "type": "java.lang.String"
+   "type": "java.lang.String",
+   "writtenBy": [
+    "@Personalized.setup"
+   ]
   },
   "Personalized.labels": {
    "kind": "field",
    "in": "com.oplus.gallery.photoeditor.editingvvm.watermarkpersonalized.WatermarkPersonalizedEditSection",
-   "name": "Y0",
-   "type": "java.util.List"
+   "type": "java.util.List",
+   "readBy": [
+    "@Personalized.setup"
+   ],
+   "notWrittenBy": [
+    "@Personalized.setup"
+   ]
   },
   "Extend.parse": {
    "kind": "method",

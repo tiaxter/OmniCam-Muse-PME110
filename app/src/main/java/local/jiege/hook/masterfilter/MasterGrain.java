@@ -67,6 +67,9 @@ final class MasterGrain {
     private static final int UNSET = -1;
     private static final int LEVELS = 101;
     private static final long FADE = 150L;
+    /** HSScaleBar.setUiState: 0 closed, 1 opening, 2 open, 3 closing. */
+    private static final int BAR_OPENING = 1;
+    private static final int BAR_CLOSING = 3;
     private static final String MASTER_MODE = "professional_mode";
     private static final String FILTER_NODE = "aps_algo_filter";
     /** Nodes the app's own capture list puts after the filter node (ApsProcessor's list builder). */
@@ -535,20 +538,28 @@ final class MasterGrain {
         private void listen(final View bar, final String prefix, final TextView title, final View other,
                             final TextView otherTitle, final int side) throws Throwable {
             final int[] last = {-1};
+            final int[] state = {0};
             Class<?> listener = symbols.cls("ScaleBarListener");
             Object proxy = Proxy.newProxyInstance(listener.getClassLoader(), new Class<?>[] {listener}, new InvocationHandler() {
-                @Override public Object invoke(Object self, Method method, Object[] args) {
-                    switch (method.getName()) {
-                        case "g":
-                            tick(last, (Integer) args[0]);
-                            changed(symbols, owner, prefix, (Integer) args[0]);
-                            break;
-                        case "h": expand(title, other, otherTitle); break;
-                        case "j": collapse(title, other, otherTitle, side); break;
-                        case "equals": return self == args[0];
-                        case "hashCode": return System.identityHashCode(self);
-                        case "toString": return TAG + " bar";
-                        default: break;
+                @Override public Object invoke(Object self, Method method, Object[] args) throws Throwable {
+                    if (method.getDeclaringClass() == Object.class) {
+                        switch (method.getName()) {
+                            case "equals": return self == args[0];
+                            case "hashCode": return System.identityHashCode(self);
+                            default: return TAG + " bar";
+                        }
+                    }
+                    // The callbacks' names change with every camera build: the one with an int is the new
+                    // value, and the bar's own state says when it opens and closes.
+                    if (args != null && args.length == 1 && args[0] instanceof Integer) {
+                        tick(last, (Integer) args[0]);
+                        changed(symbols, owner, prefix, (Integer) args[0]);
+                    } else if (args == null || args.length == 0) {
+                        int now = (Integer) symbols.get("ScaleBar.uiState", bar);
+                        if (now == state[0]) return null;
+                        state[0] = now;
+                        if (now == BAR_OPENING) expand(title, other, otherTitle);
+                        else if (now == BAR_CLOSING) collapse(title, other, otherTitle, side);
                     }
                     return null;
                 }
