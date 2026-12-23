@@ -49,6 +49,18 @@ final class PopFeatureInject {
      */
     private static final String HDR_FEATURE = "com.oplus.camera.feature.hdr_all_route";
 
+    /**
+     * The POP styles (instant film, Y2K, light leak, Portra...) are filters of the camera's own retroCamera
+     * filter group. Without the filter presenter, selecting one moves the carousel and nothing else.
+     */
+    private static final String FILTER_FEATURE = "com.oplus.camera.feature.filter";
+
+    /**
+     * At every preview start the beauty presenter creates the preview effect engines and their textures.
+     * Without it, leaving the camera and coming back to POP gives a black preview and no filters.
+     */
+    private static final String BEAUTY_FEATURE = "com.oplus.camera.feature.beauty";
+
     private PopFeatureInject() {}
 
     static void install(ClassLoader classLoader) {
@@ -67,7 +79,12 @@ final class PopFeatureInject {
                     Set<Object> keys = (Set<Object>) result;
                     boolean retro = keys.add(RETRO_FEATURE);
                     boolean hdr = keys.add(HDR_FEATURE);
-                    if (retro || hdr) Log.i(TAG, "POP features injected retro=" + retro + " hdr=" + hdr);
+                    boolean filter = keys.add(FILTER_FEATURE);
+                    boolean beauty = keys.add(BEAUTY_FEATURE);
+                    if (retro || hdr || filter || beauty) {
+                        Log.i(TAG, "POP features injected retro=" + retro + " hdr=" + hdr + " filter=" + filter
+                            + " beauty=" + beauty);
+                    }
                 }
             });
         Log.i(TAG, "retro feature inject installed");
