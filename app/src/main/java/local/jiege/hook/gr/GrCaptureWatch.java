@@ -97,8 +97,56 @@ public final class GrCaptureWatch {
         }
     }
 
+    /**
+     * Camera 7.006.304, where the request class bb.t of the hooks below no longer exists: Fix B on
+     * gc (the former ic), and the rear_sat camera. Fix C is not needed: e8 (the former h8) now
+     * shoots when Td is true.
+     */
+    private static void installCamera304(ClassLoader classLoader) {
+        final String baseMode = "com.oplus.camera.module.BaseMode";
+        try {
+            // GR has no multi-burst presenter, so the fallback wait never ends.
+            XposedHelpers.findAndHookMethod(baseMode, classLoader, "gc", boolean.class,
+                    boolean.class, new XC_MethodHook() {
+                        @Override protected void afterHookedMethod(MethodHookParam param) {
+                            if (!inGr() || !Boolean.FALSE.equals(param.getResult())) return;
+                            param.setResult(Boolean.TRUE);
+                            Log.i(TAG, "capture.gc FIXED to true (GR has no fallback)");
+                        }
+                    });
+            hookSatCamera(classLoader);
+            Log.i(TAG, "GR capture fixes installed (7.006.304)");
+        } catch (Throwable e) {
+            Log.e(TAG, "GR capture fixes unavailable", e);
+        }
+    }
+
+    /**
+     * Opens GR on the rear_sat camera, like master mode. This phone's camera has no GR entry in
+     * its lens table and falls back to rear_main; the SDK drops the streams of the idle lenses
+     * only for rear_sat, so on rear_main every shot also waits for wide and tele RAW frames that
+     * never come, and the HAL runs out of time.
+     */
+    private static void hookSatCamera(ClassLoader classLoader) {
+        final Class<?> cameras = XposedHelpers.findClass("db.r", classLoader);
+        XposedHelpers.findAndHookMethod("com.oplus.camera.entry.CameraEntry", classLoader, "k",
+                int.class, String.class, new XC_MethodHook() {
+                    @Override protected void afterHookedMethod(MethodHookParam param) {
+                        if (!"gr".equals(param.args[1])) return;
+                        Object type = XposedHelpers.callStaticMethod(cameras, "c", param.getResult());
+                        if (!"rear_main".equals(type)) return;
+                        int sat = (Integer) XposedHelpers.callStaticMethod(cameras, "v");
+                        if (sat >= 0) param.setResult(sat);
+                    }
+                });
+    }
+
     public static void install(ClassLoader classLoader) {
         int installed = 0;
+        if (XposedHelpers.findClassIfExists("bb.t", classLoader) == null) {
+            installCamera304(classLoader);
+            return;
+        }
         Class<?> request;
         try {
             request = XposedHelpers.findClass("bb.t", classLoader);

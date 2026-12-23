@@ -2,6 +2,7 @@ package local.jiege.hook.gr;
 
 import de.robv.android.xposed.XC_MethodHook;
 import de.robv.android.xposed.XposedHelpers;
+import java.util.Arrays;
 import java.util.Set;
 import local.jiege.hook.common.FeatureModeTracker;
 import local.jiege.hook.common.Log;
@@ -30,6 +31,19 @@ final class GrFeatureInject {
     private static final String TAG = "RicohGrPort";
     private static final String SDK = "com.oplus.ocs.camera.";
     private static final String GR_FEATURE = "com.oplus.camera.feature.gr_photo";
+    /**
+     * Features GR needs that the common list lacks:
+     * - hdr_all_route: without it the photo is saved dark and flat, with no HDR gain map;
+     * - capture_params: the GR style and Auto/Pro panels. Without it the camera also reports
+     *   "not ready to capture" and the shutter does nothing;
+     * - zoom: the focal length bar.
+     */
+    private static final String[] FEATURES = {
+        GR_FEATURE,
+        "com.oplus.camera.feature.hdr_all_route",
+        "com.oplus.camera.feature.capture_params",
+        "com.oplus.camera.feature.zoom",
+    };
 
     private GrFeatureInject() {}
 
@@ -44,9 +58,9 @@ final class GrFeatureInject {
                     if (!(result instanceof Set)) return;
                     @SuppressWarnings("unchecked")
                     Set<Object> keys = (Set<Object>) result;
-                    if (keys.contains(GR_FEATURE)) return;
-                    keys.add(GR_FEATURE);
-                    Log.i(TAG, "GR feature injected into feature list (mode=gr)");
+                    if (keys.addAll(Arrays.asList(FEATURES))) {
+                        Log.i(TAG, "GR features injected into feature list (mode=gr)");
+                    }
                 }
             });
         Log.i(TAG, "GR feature inject installed");

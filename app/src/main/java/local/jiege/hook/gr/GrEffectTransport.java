@@ -237,13 +237,22 @@ final class GrEffectTransport {
         for (int i = 0; i < keys.length; i++) {
             try {
                 Object key = XposedHelpers.getStaticObjectField(cameraParameter, keys[i]);
-                XposedHelpers.callMethod(session, "e", key, Integer.valueOf(values[i]));
+                setPreviewParameter(session, key, values[i]);
             } catch (Throwable error) {
                 Log.e(TAG, "MTK: set " + keys[i] + " failed", error);
             }
         }
         Log.i(TAG, "MTK: KEY_GR_MODE_* clarity=" + values[0] + " vignette=" + values[1]
             + " particleSize=" + values[2] + " particleAmount=" + values[3]);
+    }
+
+    /** The session setter for a PreviewKey is e() on camera 7.006.121 and d() on 7.006.304. */
+    private static void setPreviewParameter(Object session, Object key, int value) {
+        try {
+            XposedHelpers.callMethod(session, "e", key, value);
+        } catch (NoSuchMethodError renamed) {
+            XposedHelpers.callMethod(session, "d", key, value);
+        }
     }
 
     /**
